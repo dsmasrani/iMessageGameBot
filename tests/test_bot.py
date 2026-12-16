@@ -220,6 +220,29 @@ def test_help_lists_leaderboard_shortcuts(bot):
     assert "New York" in help_text
 
 
+def test_help_is_styled_like_the_leaderboard(bot):
+    from gcbot.render import LeaderboardReply, utf16_length
+
+    reply = bot.handle(Inbound(f"h{next(_ids)}", "g-main", ALEX, "/help", bot.now()))
+    assert isinstance(reply, LeaderboardReply)
+    text = reply.content
+    assert text.startswith("DAILY WINS BOT\n")
+    for section in ("━━ LEADERBOARDS ━━", "━━ NAMES ━━", "━━ MORE ━━"):
+        assert section in text
+    # Every styled range lands on real text, measured in UTF-16 like Sendblue does.
+    total = utf16_length(text)
+    styled = []
+    for f in reply.text_formatting:
+        assert 0 <= f["start"] and f["start"] + f["length"] <= total
+        styled.append((f["styles"][0], text.encode("utf-16-le")[2 * f["start"]: 2 * (f["start"] + f["length"])].decode("utf-16-le")))
+    assert ("bold", "/leaderboard") in styled and ("bold", "/register Name") in styled
+    assert ("italic", "Add a game to any of these: /daily wordle") in styled
+    # Every command in the bot shows up in /help
+    for command in ("/leaderboard", "/register", "/inactive", "/games", "/clanker", "/ping"):
+        assert command in text
+    assert say(bot, ALEX, "/help --text") == text
+
+
 @pytest.mark.parametrize(
     "args,who,name",
     [
