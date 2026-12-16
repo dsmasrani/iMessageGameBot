@@ -108,13 +108,13 @@ def test_leaderboard_today_and_week(bot):
 
     out = say(bot, SAM, "/leaderboard")
     today, week = out.split("\n\n\n")
-    assert today.startswith("DAILY WINS\nToday · Tue Dec 15")
-    assert "1. Alex — 2/6\n│ 2. Priya — 4/6\n│ 3. ••• 0103 — X/6" in today
-    assert "1. Priya — 5,500 m\n│ 2. Alex — 4,000 m" in today
-    assert week.startswith("This week · Dec 14–20")
+    assert today.startswith("━━ TODAY ━━\nTue Dec 15")
+    assert "1. Alex — 2/6\n2. Priya — 4/6\n3. ••• 0103 — X/6" in today
+    assert "1. Priya — 5,500 m\n2. Alex — 4,000 m" in today
+    assert week.startswith("━━ THIS WEEK ━━\nDec 14–20")
     # Alex and Priya tie at 7/12 over 2 games: both are 1st (Alex posted first, so listed first),
     # and the next place is 3rd
-    assert "1. Alex — 7/12 · 2 played\n│ 1. Priya — 7/12 · 2 played\n│ 3. ••• 0103 — 7/6 · 1 played" in week
+    assert "1. Alex — 7/12 · 2 played\n1. Priya — 7/12 · 2 played\n3. ••• 0103 — 7/6 · 1 played" in week
 
 
 def test_ties_share_a_place():

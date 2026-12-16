@@ -61,50 +61,42 @@ def ranks(game: Game, rows: list[Row]) -> list[int]:
     return out
 
 
-def _count(count: int, noun: str) -> str:
-    return f"{count} {noun}{'' if count == 1 else 's'}"
-
-
 def render_leaderboard(sections: list[LeaderboardSection]) -> LeaderboardReply:
     text = _Text()
-    text.add("DAILY WINS", "bold")
-    text.add("\n")
+    combined = len(sections) > 1
+    if not combined:
+        text.add("DAILY WINS", "bold")
+        text.add("\n")
     for section_index, section in enumerate(sections):
         if section_index:
             text.add("\n\n\n")
         title, _, dates = section.window.label.partition(" · ")
-        text.add(title, "bold")
+        text.add(f"━━ {title.upper()} ━━" if combined else title, "bold")
         if dates:
-            text.add(" · ")
+            text.add("\n" if combined else " · ")
             text.add(dates, "italic")
         if not section.blocks:
             text.add("\n\nNo scores yet.")
-        else:
-            players = {row.who for _, rows in section.blocks for row in rows}
-            scores = sum(row.games for _, rows in section.blocks for row in rows)
-            text.add("\n")
-            text.add(" · ".join((_count(len(players), "player"),
-                                 _count(len(section.blocks), "game"), _count(scores, "score"))), "italic")
         for game, rows in section.blocks:
-            text.add("\n\n╭─ ")
+            text.add(f"\n\n{'' if combined else '╭─ '}{game.emoji} ")
             text.add(game.name, "bold")
             places = ranks(game, rows)
             leaders = places.count(1)
-            if leaders > 1:
-                text.add("\n│ ")
+            if leaders > 1 and not combined:
+                text.add("\n")
                 text.add(f"{leaders} tied for first", "italic")
             for index, row in enumerate(rows[:section.limit]):
                 one = section.window.single_day and row.games == 1 and row.display
                 total = row.display if one else game.fmt_total(row.value, row.allowed)
-                text.add("\n│ ")
-                text.add(f"{places[index]}. {row.name} — ", "bold" if places[index] == 1 else None)
+                text.add("\n")
+                text.add(f"{places[index]}. {row.name} — ",
+                         "bold" if places[index] == 1 and not combined else None)
                 text.add(total, "bold" if places[index] == 1 else None)
                 if not section.window.single_day:
                     text.add(f" · {row.games} played", "italic")
             if len(rows) > section.limit:
-                text.add("\n│ ")
+                text.add("\n")
                 text.add(f"+ {len(rows) - section.limit} more", "italic")
-            direction = "Lower" if game.kind in ("ratio", "sum_low") else "Higher"
-            text.add("\n╰─ ")
-            text.add(f"{direction} is better · {_count(len(rows), 'player')}", "italic")
+            if not combined:
+                text.add("\n╰─")
     return text.reply()
