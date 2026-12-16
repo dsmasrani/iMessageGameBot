@@ -116,12 +116,10 @@ systemctl stop gcbot
 
 # Seed staging with prod: the test group starts every deploy with a copy of the real GC's
 # scores, names and activity. Anything posted only in the test group is replaced (the
-# pre-update backup above keeps the old copy).
-if [ "$SEED_STAGING" -eq 1 ] && [ -f "$DATA/scores-main.json" ]; then
-  cp "$DATA/scores-main.json" "$DATA/scores-test.json"
-  chown gcbot:gcbot "$DATA/scores-test.json"
-  chmod 600 "$DATA/scores-test.json"
-  echo "Seeded staging (scores-test.json) from prod (scores-main.json)"
+# pre-update backup above keeps the old copy). The test group's list of already-handled
+# messages is kept, so the restarted bot doesn't answer recent commands (like /update) twice.
+if [ "$SEED_STAGING" -eq 1 ]; then
+  as_bot .venv/bin/python -m gcbot seed-staging || echo "(couldn't seed staging)"
 fi
 
 systemctl start gcbot

@@ -111,6 +111,15 @@ def cmd_today(cfg, args) -> None:
         print(f"  {g.name:<10} #{g.puzzle_for(today)}")
 
 
+def cmd_seed_staging(cfg, args) -> None:
+    from .store import seed_from
+
+    if seed_from(cfg.data_file("main"), cfg.data_file("test")):
+        print("Seeded staging (scores-test.json) from prod (scores-main.json)")
+    else:
+        print("No prod scores to seed from")
+
+
 def main(argv=None) -> None:
     p = argparse.ArgumentParser(prog="gcbot", description="Daily games scoreboard bot")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -126,6 +135,7 @@ def main(argv=None) -> None:
     s.add_argument("--group", default="test")
     s.add_argument("text")
     sub.add_parser("today", help="show today's puzzle number for each game")
+    sub.add_parser("seed-staging", help="copy prod scores into the test group (keeps its handled messages)")
     args = p.parse_args(argv)
 
     cfg = load_config()
@@ -140,6 +150,7 @@ def main(argv=None) -> None:
         "parse": cmd_parse,
         "say": cmd_say,
         "today": cmd_today,
+        "seed-staging": cmd_seed_staging,
     }[args.cmd](cfg, args)
 
 

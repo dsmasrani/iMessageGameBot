@@ -374,3 +374,20 @@ def test_update_only_works_in_the_staging_chat(bot, tmp_path):
     assert request.read_text().startswith(ALEX)
     assert "/update" not in say(bot, ALEX, "/help")  # hidden from help
     assert say(bot, ALEX, "/update", group="g-test", ago=timedelta(minutes=10)) is None  # stale
+
+
+def test_seeding_staging_keeps_its_handled_messages(tmp_path):
+    from gcbot.store import seed_from
+
+    main, test = Store(tmp_path / "scores-main.json"), Store(tmp_path / "scores-test.json")
+    main.set_name(ALEX, "Alex", NOW)
+    main.mark_seen("main-msg")
+    main.save()
+    test.set_name(SAM, "Sam", NOW)
+    test.mark_seen("update-cmd")  # the /update that started the deploy
+    test.save()
+    assert seed_from(main.path, test.path)
+    seeded = Store(test.path)
+    assert seeded.name_for(ALEX) == "Alex" and SAM not in seeded.data["users"]  # prod data
+    assert seeded.seen("update-cmd") and not seeded.seen("main-msg")  # staging's own history
+    assert not seed_from(tmp_path / "missing.json", test.path)

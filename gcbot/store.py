@@ -144,3 +144,18 @@ class Store:
 
     def scores(self):
         return self.data["scores"].values()
+
+
+def seed_from(source: Path, target: Path) -> bool:
+    """Copy one group's data (scores, names, activity) over another's, keeping the target's
+    own list of handled messages. Without that, the restarted bot would re-read recent
+    messages in the target chat as new and answer them again (e.g. a second /update).
+    Returns False if there's no source file."""
+    if not Path(source).exists():
+        return False
+    data = Store(source).data
+    dest = Store(target)
+    seen = dest.data["seen"]
+    dest.data = {**data, "seen": seen}
+    dest.save()
+    return True
