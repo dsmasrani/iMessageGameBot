@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -12,6 +13,9 @@ from .render import LeaderboardReply
 from .store import Store
 
 log = logging.getLogger(__name__)
+
+UPDATE_REQUEST_FILE = "update-requested"  # watched by gcbot-update.path on the Pi
+STAGING_GROUP = "test"  # /update only works here, never in the main chat
 
 COMMAND_MAX_AGE = timedelta(minutes=3)  # don't answer old commands after downtime
 DAYS_BEHIND_ALLOWED = 1  # yesterday's puzzle still counts (late posts, archive plays)
@@ -77,6 +81,8 @@ class Bot:
             if age > COMMAND_MAX_AGE:
                 log.info("[%s] skipping old command (%s old): %s", chat.name, age, text[:40])
                 return None
+            if re.match(r"^\s*/update\b", text, re.IGNORECASE):
+                return self.request_update(chat, msg.sender)
             reply = chat.commands.handle(text, msg.sender)
             if reply:
                 log.info("[%s] command from %s: %s", chat.name, msg.sender, text.split()[0])
@@ -100,6 +106,25 @@ class Bot:
         else:
             log.info("[%s] duplicate %s #%s from %s ignored", chat.name, game.name, result.puzzle, msg.sender)
         return None
+
+    def request_update(self, chat: GroupChat, sender: str) -> str | None:
+        """/update (staging only, not in /help): ask the Pi to run deploy/update.sh now.
+
+        The bot can't run the script itself (it has no root), so it drops a request file in its
+        data folder; gcbot-update.path sees it and starts gcbot-update.service. The script then
+        posts "✓ Updated to …" with the commit lines, or "Up to Date".
+        """
+        if chat.name != STAGING_GROUP:
+            log.info("[%s] ignoring /update from %s: only the staging chat can update", chat.name, sender)
+            return None
+        request = chat.store.path.parent / UPDATE_REQUEST_FILE
+        try:
+            request.write_text(f"{sender} {self.now().isoformat(timespec='seconds')}\n")
+        except OSError as e:
+            log.error("Couldn't request an update: %s", e)
+            return "✗ Couldn't start the update (see the bot's log)."
+        log.info("[%s] update requested by %s", chat.name, sender)
+        return "🔄 Checking for updates…"
 
     def flush(self) -> None:
         for chat in self.chats.values():

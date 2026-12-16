@@ -364,3 +364,13 @@ def test_fmt_ago():
     assert [fmt_ago(timedelta(**kw)) for kw in (
         {"seconds": 20}, {"minutes": 45}, {"hours": 23}, {"days": 6}, {"days": 7}, {"days": 17},
     )] == ["now", "45m", "23h", "6d", "1w", "2w 3d"]
+
+
+def test_update_only_works_in_the_staging_chat(bot, tmp_path):
+    request = tmp_path / "update-requested"
+    assert say(bot, ALEX, "/update") is None  # main chat: silent, nothing requested
+    assert not request.exists()
+    assert say(bot, ALEX, "/update", group="g-test") == "🔄 Checking for updates…"
+    assert request.read_text().startswith(ALEX)
+    assert "/update" not in say(bot, ALEX, "/help")  # hidden from help
+    assert say(bot, ALEX, "/update", group="g-test", ago=timedelta(minutes=10)) is None  # stale

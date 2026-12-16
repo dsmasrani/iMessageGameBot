@@ -81,7 +81,9 @@ The installer clones over HTTPS without credentials, so the GitHub repo must be 
 
 The Pi updates itself. Every hour `gcbot-update.timer` runs `deploy/update.sh`, which does nothing unless `main` has new commits. When it does, the script backs up the score files, pulls `main`, reinstalls dependencies, runs the tests and restarts the bot. If the tests fail or the bot doesn't come back up, it rolls back by itself. After a successful update it posts `✓ Updated to <commit>` in the test group, followed by one line per new commit (merge commits left out, at most 10). Manual runs post the same message. Every deploy also seeds staging: `scores-main.json` is copied over `scores-test.json`, so the test group starts with the real GC's scores, names and activity (anything posted only in the test group is replaced; the pre-update backup keeps the old copy). Set `SEED_STAGING=0` at the top of `deploy/update.sh` to turn this off. If the update rolls back, the script posts `✗ Update to <new> failed (<reason>), rolled back to <old>` with the same commit lines, and the hourly check won't retry that commit; push a fix, or run the script by hand to retry it.
 
-To update right away instead of waiting for the hour:
+To update right away instead of waiting for the hour, send `/update` in the **test group**. The bot replies `🔄 Checking for updates…`, then the script posts `✓ Updated to <commit>` with the commit lines, or `Up to Date` if there's nothing new. It's not listed in `/help`, and in the main chat it's ignored. (The bot can't run the script itself, so it drops a request file in its data folder; `gcbot-update.path` sees it and starts the update.)
+
+Or run it on the Pi:
 
 ```bash
 sudo /opt/gcbot/deploy/update.sh
@@ -96,7 +98,7 @@ sudo systemctl disable --now gcbot-update.timer   # turn hourly updates off
 A Pi installed before auto-updates existed needs the timer installed once by hand:
 
 ```bash
-sudo install -m 644 /opt/gcbot/deploy/gcbot-update.service /opt/gcbot/deploy/gcbot-update.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now gcbot-update.timer
+sudo install -m 644 /opt/gcbot/deploy/gcbot-update.service /opt/gcbot/deploy/gcbot-update.timer /opt/gcbot/deploy/gcbot-update.path /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now gcbot-update.timer gcbot-update.path
 ```
 
 ## Local development
