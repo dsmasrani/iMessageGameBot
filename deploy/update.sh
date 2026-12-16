@@ -18,6 +18,7 @@ APP=/opt/gcbot
 DATA=/var/lib/gcbot
 BRANCH=${1:-main}
 UNITS=/etc/systemd/system
+SEED_STAGING=1  # copy prod scores into the test group's file on every deploy; 0 turns it off
 FAILED="$DATA/.update-failed"  # last commit that failed, so the hourly timer doesn't retry it
 
 [ "$(id -u)" -eq 0 ] || { echo "Run with sudo"; exit 1; }
@@ -92,7 +93,20 @@ if [ "$FIRST_TIMER" -eq 1 ]; then
   echo "Hourly auto-updates are on (gcbot-update.timer)"
 fi
 
-systemctl restart gcbot
+# Stop the bot before touching score files: it saves its in-memory copy when it shuts down.
+systemctl stop gcbot
+
+# Seed staging with prod: the test group starts every deploy with a copy of the real GC's
+# scores, names and activity. Anything posted only in the test group is replaced (the
+# pre-update backup above keeps the old copy).
+if [ "$SEED_STAGING" -eq 1 ] && [ -f "$DATA/scores-main.json" ]; then
+  cp "$DATA/scores-main.json" "$DATA/scores-test.json"
+  chown gcbot:gcbot "$DATA/scores-test.json"
+  chmod 600 "$DATA/scores-test.json"
+  echo "Seeded staging (scores-test.json) from prod (scores-main.json)"
+fi
+
+systemctl start gcbot
 sleep 10
 systemctl is-active --quiet gcbot || rollback "the bot didn't start"
 echo "✓ Updated to ${NEW:0:7}"
