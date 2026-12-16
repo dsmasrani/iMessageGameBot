@@ -73,7 +73,7 @@ class Poller:
             reply = self.bot.handle(m)
             self.last_activity = seen_at
             if reply:
-                self.reply(m.group_id, reply)
+                self.reply(m.group_id, reply, reply_to=m.handle)
                 done = datetime.now(timezone.utc)
                 log.info(
                     "Reply delay %.1fs (message → bot saw it %.1fs, sending %.1fs)",
@@ -85,12 +85,13 @@ class Poller:
                 self.high_water = m.sent_at
         self.bot.flush()
 
-    def reply(self, group_id: str, text: str | LeaderboardReply) -> None:
+    def reply(self, group_id: str, text: str | LeaderboardReply, reply_to: Optional[str] = None) -> None:
+        """Answer in the group, as an inline reply to the command message when reply_to is set."""
         if self.dry_run:
-            log.info("[dry-run] would send to %s:\n%s", group_id, text)
+            log.info("[dry-run] would send to %s (replying to %s):\n%s", group_id, reply_to, text)
             return
         try:
-            self.sb.send_group(group_id, text)
+            self.sb.send_group(group_id, text, reply_to=reply_to)
         except sendblue_api.APIError as e:
             log.error("Sending reply failed: %s", e)
 

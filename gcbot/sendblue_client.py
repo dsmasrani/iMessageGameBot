@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
+from typing import Optional
 
+import sendblue_api
 from sendblue_api import SendblueAPI
 
 from .bot import Inbound
@@ -59,11 +61,29 @@ class Sendblue:
             limit=limit,
         ).data or []
 
-    def send_group(self, group_id: str, content: str | LeaderboardReply) -> None:
+    def send_group(
+        self, group_id: str, content: str | LeaderboardReply, reply_to: Optional[str] = None
+    ) -> None:
+        """Send to a group. With reply_to (a message handle), it's an iMessage inline reply.
+
+        Sendblue rejects an inline reply with a 400 (and doesn't send it) when the line or chat
+        can't do them; then the reply goes out as an ordinary message instead.
+        """
         # extra_body forwards the documented field even on older supported SDKs.
         # Styling is additive: every name and score is always ordinary message text.
-        options = ({"extra_body": {"text_formatting": content.text_formatting}}
-                   if isinstance(content, LeaderboardReply) else {})
+        body: dict = {}
+        if isinstance(content, LeaderboardReply):
+            body["text_formatting"] = content.text_formatting
+        if reply_to:
+            try:
+                self._send(group_id, content, {**body, "reply_to": {"message_handle": reply_to}})
+                return
+            except sendblue_api.BadRequestError as e:
+                log.warning("Inline reply to %s rejected (%s); sending a normal message", reply_to, e)
+        self._send(group_id, content, body)
+
+    def _send(self, group_id: str, content: str | LeaderboardReply, body: dict) -> None:
+        options = {"extra_body": body} if body else {}
         self.client.groups.send_message(
             content=str(content), from_number=self.from_number, group_id=group_id, **options
         )

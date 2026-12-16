@@ -19,8 +19,9 @@ class FakeSendblue:
         page = self.messages[offset : offset + limit]
         return page, offset + limit < len(self.messages)
 
-    def send_group(self, group_id, content):
+    def send_group(self, group_id, content, reply_to=None):
         self.sent.append((group_id, content))
+        self.reply_to = getattr(self, "reply_to", []) + [reply_to]
 
 
 def make(tmp_path, messages):
@@ -99,3 +100,39 @@ def test_dry_run_does_not_send_formatted_text(tmp_path, caplog):
         p.tick()
     assert sb.sent == []
     assert "[dry-run] would send" in caplog.text and "No scores yet." in caplog.text
+
+
+def test_command_replies_are_inline_replies(tmp_path):
+    p, sb = make(tmp_path, [msg(1, "g-main", "/ping", 1)])
+    p.tick()
+    assert sb.reply_to == ["h1"]
+
+
+def test_rejected_inline_reply_falls_back_to_a_normal_message():
+    import httpx
+    import sendblue_api
+
+    from gcbot.render import LeaderboardReply
+    from gcbot.sendblue_client import Sendblue
+
+    calls = []
+
+    class Groups:
+        def send_message(self, **kw):
+            calls.append(kw)
+            if "reply_to" in kw.get("extra_body", {}):
+                req = httpx.Request("POST", "https://api.sendblue.com/api/send-group-message")
+                raise sendblue_api.BadRequestError(
+                    "inline replies unsupported", response=httpx.Response(400, request=req), body=None
+                )
+
+    sb = Sendblue.__new__(Sendblue)
+    sb.from_number = "+15555550100"
+    sb.client = SimpleNamespace(groups=Groups())
+    styled = LeaderboardReply("hi", [{"start": 0, "length": 2, "styles": ["bold"]}])
+    sb.send_group("g-main", styled, reply_to="h1")
+    assert calls[0]["extra_body"]["reply_to"] == {"message_handle": "h1"}
+    assert calls[1]["extra_body"] == {"text_formatting": styled.text_formatting}  # styles kept, no reply_to
+    calls.clear()
+    sb.send_group("g-main", "plain")  # no reply_to, no styles: no extra_body at all
+    assert calls == [{"content": "plain", "from_number": "+15555550100", "group_id": "g-main"}]
