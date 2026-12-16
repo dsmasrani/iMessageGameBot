@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the bot update when /update is sent in the staging chat
+
+[Path]
+# The bot writes this file for /update; update.sh deletes it when it starts.
+PathExists=/var/lib/gcbot/update-requested
+Unit=gcbot-update.service
+
+[Install]
+WantedBy=multi-user.target

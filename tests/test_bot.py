@@ -220,6 +220,29 @@ def test_help_lists_leaderboard_shortcuts(bot):
     assert "New York" in help_text
 
 
+def test_help_is_styled_like_the_leaderboard(bot):
+    from gcbot.render import LeaderboardReply, utf16_length
+
+    reply = bot.handle(Inbound(f"h{next(_ids)}", "g-main", ALEX, "/help", bot.now()))
+    assert isinstance(reply, LeaderboardReply)
+    text = reply.content
+    assert text.startswith("DAILY WINS BOT\n")
+    for section in ("━━ LEADERBOARDS ━━", "━━ NAMES ━━", "━━ MORE ━━"):
+        assert section in text
+    # Every styled range lands on real text, measured in UTF-16 like Sendblue does.
+    total = utf16_length(text)
+    styled = []
+    for f in reply.text_formatting:
+        assert 0 <= f["start"] and f["start"] + f["length"] <= total
+        styled.append((f["styles"][0], text.encode("utf-16-le")[2 * f["start"]: 2 * (f["start"] + f["length"])].decode("utf-16-le")))
+    assert ("bold", "/leaderboard") in styled and ("bold", "/register Name") in styled
+    assert ("italic", "Add a game to any of these: /daily wordle") in styled
+    # Every command in the bot shows up in /help
+    for command in ("/leaderboard", "/register", "/inactive", "/games", "/clanker", "/ping"):
+        assert command in text
+    assert say(bot, ALEX, "/help --text") == text
+
+
 @pytest.mark.parametrize(
     "args,who,name",
     [
@@ -341,3 +364,13 @@ def test_fmt_ago():
     assert [fmt_ago(timedelta(**kw)) for kw in (
         {"seconds": 20}, {"minutes": 45}, {"hours": 23}, {"days": 6}, {"days": 7}, {"days": 17},
     )] == ["now", "45m", "23h", "6d", "1w", "2w 3d"]
+
+
+def test_update_only_works_in_the_staging_chat(bot, tmp_path):
+    request = tmp_path / "update-requested"
+    assert say(bot, ALEX, "/update") is None  # main chat: silent, nothing requested
+    assert not request.exists()
+    assert say(bot, ALEX, "/update", group="g-test") == "🔄 Checking for updates…"
+    assert request.read_text().startswith(ALEX)
+    assert "/update" not in say(bot, ALEX, "/help")  # hidden from help
+    assert say(bot, ALEX, "/update", group="g-test", ago=timedelta(minutes=10)) is None  # stale

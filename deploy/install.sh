@@ -46,10 +46,12 @@ echo "==> Installing the systemd service and hourly auto-update timer"
 install -m 644 "$APP/deploy/gcbot.service" /etc/systemd/system/gcbot.service
 install -m 644 "$APP/deploy/gcbot-update.service" /etc/systemd/system/gcbot-update.service
 install -m 644 "$APP/deploy/gcbot-update.timer" /etc/systemd/system/gcbot-update.timer
+install -m 644 "$APP/deploy/gcbot-update.path" /etc/systemd/system/gcbot-update.path
 chmod +x "$APP/deploy/"*.sh
 systemctl daemon-reload
 systemctl enable gcbot >/dev/null
 systemctl enable --now gcbot-update.timer >/dev/null
+systemctl enable --now gcbot-update.path >/dev/null
 
 if [ "$FIRST_RUN" -eq 1 ]; then
   echo

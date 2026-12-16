@@ -20,6 +20,7 @@ BRANCH=${1:-main}
 UNITS=/etc/systemd/system
 SEED_STAGING=1  # copy prod scores into the test group's file on every deploy; 0 turns it off
 FAILED="$DATA/.update-failed"  # last commit that failed, so the hourly timer doesn't retry it
+REQUEST="$DATA/update-requested"  # written by /update in the staging chat; gcbot-update.path starts us
 
 [ "$(id -u)" -eq 0 ] || { echo "Run with sudo"; exit 1; }
 as_bot() { sudo -u gcbot -H "$@"; }
@@ -29,23 +30,33 @@ cd "$APP"
 exec 9>/run/gcbot-update.lock
 flock -n 9 || { echo "Another update is already running"; exit 0; }
 
+# Post to the test group. A failed post never fails the update.
+notify() {
+  as_bot .venv/bin/python -m gcbot say --group test "$1" || echo "(couldn't post to the test group)"
+}
+
+# Started by /update? Then answer in the staging chat even when there's nothing new.
+REQUESTED=0
+if [ -f "$REQUEST" ]; then
+  REQUESTED=1
+  echo "Requested from the staging chat: $(cat "$REQUEST")"
+  rm -f "$REQUEST"
+fi
+
 OLD=$(as_bot git rev-parse HEAD)
 as_bot git fetch --quiet origin "$BRANCH"
 NEW=$(as_bot git rev-parse "origin/$BRANCH")
 if [ "$OLD" = "$NEW" ]; then
   echo "Already up to date (${OLD:0:7})"
+  [ "$REQUESTED" -eq 1 ] && notify "Up to Date"
   exit 0
 fi
-# Only the timer skips it (systemd sets INVOCATION_ID); a manual run always retries.
-if [ -n "${INVOCATION_ID:-}" ] && [ -f "$FAILED" ] && [ "$(cat "$FAILED")" = "$NEW" ]; then
+# Only the timer skips it (systemd sets INVOCATION_ID); manual runs and /update always retry.
+if [ -n "${INVOCATION_ID:-}" ] && [ "$REQUESTED" -eq 0 ] && [ -f "$FAILED" ] && [ "$(cat "$FAILED")" = "$NEW" ]; then
   echo "Skipping ${NEW:0:7}: it failed before. Push a fix, or run update.sh by hand to retry."
   exit 0
 fi
 
-# Post to the test group. A failed post never fails the update.
-notify() {
-  as_bot .venv/bin/python -m gcbot say --group test "$1" || echo "(couldn't post to the test group)"
-}
 install_rev() {
   as_bot git checkout --quiet --force -B "$BRANCH" "$1"
   as_bot .venv/bin/pip install --quiet -e ".[test]"
@@ -84,13 +95,20 @@ as_bot .venv/bin/python -m pytest -q || rollback "tests failed"
 install -m 644 "$APP/deploy/gcbot.service" "$UNITS/gcbot.service"
 FIRST_TIMER=0
 [ -f "$UNITS/gcbot-update.timer" ] || FIRST_TIMER=1
+FIRST_PATH=0
+[ -f "$UNITS/gcbot-update.path" ] || FIRST_PATH=1
 install -m 644 "$APP/deploy/gcbot-update.service" "$UNITS/gcbot-update.service"
 install -m 644 "$APP/deploy/gcbot-update.timer" "$UNITS/gcbot-update.timer"
+install -m 644 "$APP/deploy/gcbot-update.path" "$UNITS/gcbot-update.path"
 systemctl daemon-reload
-# Turn hourly updates on the first time only, so `systemctl disable gcbot-update.timer` sticks.
+# Turn these on the first time only, so `systemctl disable …` sticks.
 if [ "$FIRST_TIMER" -eq 1 ]; then
   systemctl enable --now gcbot-update.timer
   echo "Hourly auto-updates are on (gcbot-update.timer)"
+fi
+if [ "$FIRST_PATH" -eq 1 ]; then
+  systemctl enable --now gcbot-update.path
+  echo "/update from the staging chat is on (gcbot-update.path)"
 fi
 
 # Stop the bot before touching score files: it saves its in-memory copy when it shuts down.

@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from typing import Callable, Optional
 
 from .games import GAMES, find_game
-from .render import LeaderboardReply, LeaderboardSection, render_leaderboard
+from .render import LeaderboardReply, LeaderboardSection, render_help, render_leaderboard
 from .scoring import boards, parse_window
 from .store import Store
 
@@ -25,27 +25,6 @@ LEADERBOARD_SHORTCUTS = {
     "alltime": "all",
 }
 
-HELP = (
-    "🤖 Daily games bot\n"
-    "/leaderboard: today + this week\n"
-    "/daily: today only\n"
-    "/weekly: this week (Mon–Sun)\n"
-    "/yesterday · /lastweek (previous Mon–Sun)\n"
-    "/monthly: last 30 days · /alltime: all scores\n"
-    "Shortcuts accept a game: /daily wordle\n"
-    "Days and weeks reset at midnight New York time.\n"
-    "Leaderboards use native text styles; add --text for unstyled text.\n"
-    "/leaderboard 24: yesterday\n"
-    "/leaderboard lastweek | 7d | 30d | all\n"
-    "/leaderboard wordle 7d: one game\n"
-    "/register Name (555)123-4567\n"
-    "/register Name name@icloud.com (iMessage email)\n"
-    "/register Name: name yourself\n"
-    "/inactive: time since everyone's last message\n"
-    "/clanker <question>: ask the bot\n"
-    "/games · /ping · /help\n"
-    "Just post your share text and it's counted."
-)
 
 
 def normalize_phone(raw: str) -> Optional[str]:
@@ -225,5 +204,6 @@ class Commands:
             return 'Ask me something: /clanker "What\'s 9 + 10"'
         return "21"
 
-    def help(self, args: str, sender: str) -> str:
-        return HELP
+    def help(self, args: str, sender: str) -> str | LeaderboardReply:
+        reply = render_help()
+        return str(reply) if args.strip().lower() == "--text" else reply

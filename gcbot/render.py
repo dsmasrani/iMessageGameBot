@@ -100,3 +100,51 @@ def render_leaderboard(sections: list[LeaderboardSection]) -> LeaderboardReply:
             if not combined:
                 text.add("\n╰─")
     return text.reply()
+
+
+# (emoji, command, what it does); command is bold, the description plain.
+HelpLine = tuple[str, str, str]
+
+HELP_SECTIONS: list[tuple[str, list[HelpLine], list[str]]] = [
+    ("Leaderboards", [
+        ("🏆", "/leaderboard", "today + this week"),
+        ("📅", "/daily · /weekly", "today · this week"),
+        ("⏪", "/yesterday · /lastweek", "the day or week before"),
+        ("🗓️", "/monthly · /alltime", "last 30 days · every score"),
+        ("🔎", "/leaderboard 7d", "any window: 24h, 2w, 30d, all"),
+    ], [
+        "Add a game to any of these: /daily wordle",
+        "Weeks run Mon–Sun. Days reset at midnight New York time.",
+        "Add --text for plain text without styles.",
+    ]),
+    ("Names", [
+        ("🏷️", "/register Name", "name yourself"),
+        ("📇", "/register Name (555) 123-4567", "name someone else"),
+        ("📧", "/register Name name@icloud.com", "iMessage email users"),
+    ], []),
+    ("More", [
+        ("😴", "/inactive", "time since everyone's last message"),
+        ("🎮", "/games", "tracked games, with links"),
+        ("🤖", "/clanker question", "ask the bot"),
+        ("🏓", "/ping", "check the bot is awake"),
+    ], []),
+]
+
+
+def render_help() -> LeaderboardReply:
+    """/help, laid out like the combined leaderboard: bold banner, ━━ sections, italic notes."""
+    text = _Text()
+    text.add("DAILY WINS BOT", "bold")
+    text.add("\n")
+    text.add("Post your game's share text and it's counted.", "italic")
+    for title, lines, notes in HELP_SECTIONS:
+        text.add("\n\n")
+        text.add(f"━━ {title.upper()} ━━", "bold")
+        for emoji, command, what in lines:
+            text.add(f"\n{emoji} ")
+            text.add(command, "bold")
+            text.add(f" — {what}")
+        for note in notes:
+            text.add("\n")
+            text.add(note, "italic")
+    return text.reply()
