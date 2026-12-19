@@ -25,7 +25,7 @@ class Erstwhile(Game):
     url = "https://erstwhile.io"
     emoji = "💼"
     kind = "sum"
-    anchor_puzzle = 49
+    anchor_puzzle = 68
     anchor_date = date(2026, 12, 14)
     how_scored = "total % return. A loss subtracts. Higher is better."
 

@@ -54,6 +54,7 @@ def test_puzzle_days():
     assert BY_ID["geodle"].day_for(1681) == date(2026, 12, 15)
     assert BY_ID["plain"].day_for(58) == date(2026, 12, 14)
     assert BY_ID["krillion"].day_for(152) == date(2026, 12, 14)
+    assert BY_ID["erstwhile"].day_for(72) == date(2026, 12, 18)
     assert BY_ID["maptap"].day_for(20261214) == date(2026, 12, 14)
     assert BY_ID["maptap"].puzzle_for(date(2026, 12, 15)) == 20261215
     assert BY_ID["perceptle"].day_for(151) == date(2026, 12, 15)
