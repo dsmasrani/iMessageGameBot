@@ -94,5 +94,13 @@ class Game:
             return f"{int(value)}/{allowed}"
         return self.fmt_value(value)
 
+    def fmt_avg(self, value: float, allowed: int, games: int) -> str:
+        """Average per game, for multi-day boards: "3.4/6", "912", "4,696 m"."""
+        games = max(games, 1)
+        if self.kind == "ratio":
+            limit = allowed / games
+            return f"{value / games:.1f}/{limit:g}" if limit.is_integer() else f"{value / games:.1f}/{limit:.1f}"
+        return self.fmt_value(value / games)
+
     def fmt_value(self, value: float) -> str:
         return f"{value:,.0f}{self.unit}"

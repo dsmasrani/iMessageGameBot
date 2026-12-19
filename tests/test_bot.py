@@ -112,9 +112,11 @@ def test_leaderboard_today_and_week(bot):
     assert "1. Alex — 2/6\n2. Priya — 4/6\n3. ••• 0103 — X/6" in today
     assert "1. Priya — 5,500 m\n2. Alex — 4,000 m" in today
     assert week.startswith("━━ THIS WEEK ━━\nDec 14–20")
-    # Alex and Priya tie at 7/12 over 2 games: both are 1st (Alex posted first, so listed first),
-    # and the next place is 3rd
-    assert "1. Alex — 7/12 · 2 played\n1. Priya — 7/12 · 2 played\n3. ••• 0103 — 7/6 · 1 played" in week
+    # Alex and Priya tie at a 3.5 average over 2 games: both are 1st (Alex posted first, so
+    # listed first), and the next place is 3rd. On Tuesday the gate is 1 day, so nobody is capped.
+    assert "1. Alex — 3.5/6 · 2 played\n1. Priya — 3.5/6 · 2 played\n3. ••• 0103 — 7.0/6 · 1 played\n" in week
+    assert "1. Priya — 5,500 m · 1 played\n2. Alex — 4,000 m · 1 played" in week
+    assert "⏳" not in week
 
 
 def test_ties_share_a_place():
@@ -149,11 +151,11 @@ def test_empty_leaderboard(bot):
 
 @pytest.mark.parametrize("shortcut,label,total", [
     ("daily", "Today · Tue Dec 15", "5/6"),
-    ("weekly", "This week · Dec 14–20", "9/12 · 2 played"),
+    ("weekly", "This week · Dec 14–20", "4.5/6 · 2 played\n"),
     ("yesterday", "Yesterday · Mon Dec 14", "4/6"),
-    ("lastweek", "Last week · Dec 7–13", "3/6 · 1 played"),
-    ("monthly", "Last 30 days · Nov 16–Dec 15", "14/24 · 4 played"),
-    ("alltime", "All time", "15/30 · 5 played"),
+    ("lastweek", "Last week · Dec 7–13", "3.0/6 · 1 played ⏳"),
+    ("monthly", "Last 30 days · Nov 16–Dec 15", "3.5/6 · 4 played ⏳"),
+    ("alltime", "All time", "3.0/6 · 5 played ⏳"),
 ])
 def test_leaderboard_shortcuts(bot, shortcut, label, total):
     label = "DAILY WINS\n" + label
@@ -190,16 +192,16 @@ def test_leaderboard_shortcuts_reset_at_new_york_midnight(bot):
     daily = say(bot, ALEX, "/daily")
     weekly = say(bot, ALEX, "/weekly")
     assert "Today · Sun Dec 20" in daily and "0101 — 3/6" in daily
-    assert "This week · Dec 14–20" in weekly and "0101 — 3/6 · 1 played" in weekly
+    assert "This week · Dec 14–20" in weekly and "0101 — 3.0/6 · 1 played\n" in weekly
 
     bot.clock["now"] += timedelta(minutes=1)
     assert say(bot, ALEX, "/daily") == "DAILY WINS\nToday · Mon Dec 21\n\nNo scores yet."
     assert say(bot, ALEX, "/weekly") == "DAILY WINS\nThis week · Dec 21–27\n\nNo scores yet."
     assert "0101 — 3/6" in say(bot, ALEX, "/yesterday")
-    assert "0101 — 3/6 · 1 played" in say(bot, ALEX, "/lastweek")
+    assert "0101 — 3.0/6 · 1 played\n" in say(bot, ALEX, "/lastweek")
     say(bot, ALEX, wordle(2011, 2))
     assert "0101 — 2/6" in say(bot, ALEX, "/daily")
-    assert "0101 — 2/6 · 1 played" in say(bot, ALEX, "/weekly")
+    assert "0101 — 2.0/6 · 1 played\n" in say(bot, ALEX, "/weekly")
 
 
 def test_leaderboard_shortcut_game_alias_and_group_isolation(bot):
@@ -391,3 +393,140 @@ def test_seeding_staging_keeps_its_handled_messages(tmp_path):
     assert seeded.name_for(ALEX) == "Alex" and SAM not in seeded.data["users"]  # prod data
     assert seeded.seen("update-cmd") and not seeded.seen("main-msg")  # staging's own history
     assert not seed_from(tmp_path / "missing.json", test.path)
+
+
+# --- Multi-day boards: average per game, and a gate of 70% of the days so far ---
+
+class _Scores:
+    """Just enough of a Store for scoring.board(): (phone, game, day, value, allowed) tuples."""
+
+    def __init__(self, entries):
+        self.entries = [{"phone": p, "game": g, "day": d, "ts": f"{d}T{i:02d}",
+                         "result": {"value": v, "allowed": a} if a else {"value": v}}
+                        for i, (p, g, d, v, a) in enumerate(entries)]
+
+    def scores(self):
+        return self.entries
+
+    def name_for(self, who):
+        return who
+
+
+def _day(offset):  # offset from Mon Dec 14
+    return (date(2026, 12, 14) + timedelta(days=offset)).isoformat()
+
+
+def test_gate_is_70_percent_of_days_rounded():
+    from gcbot.scoring import gate_for
+    assert [gate_for(n) for n in range(1, 8)] == [1, 1, 2, 3, 4, 4, 5]  # Mon → Sun
+    assert gate_for(30) == 21
+
+
+def test_week_gate_grows_through_the_week():
+    from gcbot.games import BY_ID
+    from gcbot.scoring import board, board_days, gate_for
+    wordle = BY_ID["wordle"]
+    store = _Scores([("a", "wordle", _day(-10), 3, 6)])  # the game has been posted since before the week
+    expect = {0: 1, 1: 1, 2: 2, 3: 3, 4: 4, 5: 4, 6: 5}
+    for offset, need in expect.items():
+        today = date(2026, 12, 14) + timedelta(days=offset)
+        assert gate_for(board_days(store, wordle, parse_window("week", today))) == need
+    # Last week has happened in full: 5 of 7
+    assert gate_for(board_days(store, wordle, parse_window("lastweek", date(2026, 12, 21)))) == 5
+    # Thursday: 2 days is under the gate of 3
+    store = _Scores([("a", "wordle", _day(d), 3, 6) for d in (0, 1, 2)] +
+                    [("b", "wordle", _day(d), 2, 6) for d in (0, 1)])
+    rows = board(store, wordle, parse_window("week", date(2026, 12, 17)))
+    assert [(r.who, r.capped) for r in rows] == [("a", False), ("b", True)]
+
+
+def test_gate_on_rolling_monthly_and_all_time_windows():
+    from gcbot.games import BY_ID
+    from gcbot.scoring import board, board_days, gate_for
+    wordle = BY_ID["wordle"]
+    today = date(2026, 12, 20)
+    long_ago = _Scores([("a", "wordle", "2026-01-01", 3, 6)])
+    assert gate_for(board_days(long_ago, wordle, parse_window("7d", today))) == 5
+    assert gate_for(board_days(long_ago, wordle, parse_window("30d", today))) == 21
+    # All time counts from the first day anyone posted the game: Jan 1 → Dec 20 is 354 days
+    assert board_days(long_ago, wordle, parse_window("all", today)) == 354
+    # A game first posted 10 days ago only needs 7 days on the 30-day and all-time boards
+    new = _Scores([("a", "wordle", (today - timedelta(days=d)).isoformat(), 4, 6) for d in range(9)] +
+                  [("b", "wordle", (today - timedelta(days=d)).isoformat(), 2, 6) for d in (0, 2, 4, 6, 8, 9)])
+    for w in ("30d", "all"):
+        assert board_days(new, wordle, parse_window(w, today)) == 10
+        rows = board(new, wordle, parse_window(w, today))
+        assert [(r.who, r.games, r.capped) for r in rows] == [("a", 9, False), ("b", 6, True)]
+    # The same gate applies to a single-game board, e.g. /leaderboard wordle 7d
+    rows = board(new, wordle, parse_window("7d", today))
+    assert [(r.who, r.games, r.capped) for r in rows] == [("a", 7, False), ("b", 4, True)]
+
+
+def test_one_day_boards_have_no_gate():
+    from gcbot.games import BY_ID
+    from gcbot.scoring import board
+    store = _Scores([("a", "wordle", _day(d), 3, 6) for d in range(7)] + [("b", "wordle", _day(6), 2, 6)])
+    rows = board(store, BY_ID["wordle"], parse_window("today", date(2026, 12, 20)))
+    assert [(r.who, r.capped) for r in rows] == [("b", False), ("a", False)]
+
+
+def test_capped_player_with_better_average_ranks_below(bot):
+    """The user's example: A plays 4 Wordles, all 3/6; B plays 7, mixing 3s and 5s. B ranks above A."""
+    say(bot, ALEX, "/register Alex")
+    say(bot, PRIYA, f"/register Priya {PRIYA[2:]}")
+    say(bot, SAM, f"/register Sam {SAM[2:]}")
+    monday = NOW - timedelta(days=1)
+    for d in range(7):
+        bot.clock["now"] = monday + timedelta(days=d)
+        say(bot, PRIYA, wordle(2004 + d, 3 if d % 2 == 0 else 5))  # 3,5,3,5,3,5,3 → 3.9
+        say(bot, SAM, wordle(2004 + d, 4))  # 4.0 over 7
+        if d < 4:
+            say(bot, ALEX, wordle(2004 + d, 3))  # 3.0, but only 4 days
+        say(bot, ALEX if d >= 4 else SAM, f"Plain #{58 + d} ✈️ {1000 * (d + 1):,} m\n🎯")
+    week = say(bot, ALEX, "/weekly")  # Sunday: the gate is 5 of 7
+    assert ("1. Priya — 3.9/6 · 7 played\n"
+            "2. Sam — 4.0/6 · 7 played\n"
+            "3. Alex — 3.0/6 · 4 played ⏳") in week
+    # Plain averages: Alex 5,000-7,000 over 3 days → 6,000 m but capped; Sam 1,000-4,000 → 2,500 m,
+    # also capped (4 days): both under, so they rank by average among themselves
+    assert "1. Alex — 6,000 m · 3 played ⏳\n2. Sam — 2,500 m · 4 played ⏳" in week
+    # Monday: the same week as last week, still 5 of 7
+    bot.clock["now"] = monday + timedelta(days=7)
+    assert "3. Alex — 3.0/6 · 4 played ⏳" in say(bot, ALEX, "/lastweek")
+
+
+def test_ties_inside_each_group():
+    from gcbot.games import BY_ID
+    from gcbot.render import ranks
+    from gcbot.scoring import Row
+    wordle = BY_ID["wordle"]
+    rows = [Row("a", "a", 21, 36, 6, "1"), Row("b", "b", 21, 36, 6, "2"), Row("c", "c", 24, 36, 6, "3"),
+            Row("d", "d", 6, 12, 2, "4", capped=True), Row("e", "e", 6, 12, 2, "5", capped=True),
+            Row("f", "f", 3, 6, 1, "6", capped=True)]
+    rows.sort(key=lambda r: r.sort_key(wordle))
+    assert [r.who for r in rows] == ["a", "b", "c", "d", "e", "f"]
+    # Places run on across the gate; equal averages share one, more days breaks the tie
+    assert ranks(wordle, rows) == [1, 1, 3, 4, 4, 6]
+
+
+def test_averages_are_shown_per_game():
+    from gcbot.games import BY_ID
+    assert BY_ID["wordle"].fmt_avg(17, 30, 5) == "3.4/6"
+    assert BY_ID["geodle"].fmt_avg(8, 7, 1) == "8.0/7"  # one fail
+    assert BY_ID["maptap"].fmt_avg(5472, 0, 6) == "912"
+    assert BY_ID["plain"].fmt_avg(18784, 0, 4) == "4,696 m"
+    assert BY_ID["erstwhile"].fmt_avg(30, 0, 4) == "+8%"
+    assert BY_ID["krillion"].fmt_avg(1800, 0, 2) == BY_ID["krillion"].fmt_value(900)
+
+
+def test_points_games_rank_by_average_not_total():
+    from gcbot.games import BY_ID
+    from gcbot.scoring import Row
+    maptap = BY_ID["maptap"]
+    steady = Row("a", "a", 900 * 7, 0, 7, "1")
+    sharp = Row("b", "b", 950 * 6, 0, 6, "2")
+    assert sorted([steady, sharp], key=lambda r: r.sort_key(maptap))[0] is sharp
+
+
+def test_help_explains_the_capped_marker(bot):
+    assert "⏳ = played under 70% of the days so far" in say(bot, ALEX, "/help")

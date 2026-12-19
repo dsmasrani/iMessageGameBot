@@ -4,15 +4,15 @@ This is a repository for an iMessageGameBot I have created for the Daily Wins GC
 
 The bot watches the group chat through [Sendblue](https://docs.sendblue.com/api/) and picks out share texts from seven daily games. It ignores everything else, keeps a separate leaderboard for each game, and answers a few slash commands. It runs headless on a Raspberry Pi as a systemd service.
 
-| Game | Total shown | Best |
+| Game | Score | Best |
 |---|---|---|
 | Wordle | guesses used / guesses allowed (6 a game). A fail counts as 7. | lower |
 | Geodle | guesses used / guesses allowed (7 a game). A fail counts as 8. | lower |
-| Plain (jetish.com) | total metres | higher |
-| Krillion | total score, max 700 a day | higher |
-| Erstwhile | total % return | higher |
-| MapTap | total final score, max 1,000 a day | higher |
-| Perceptle | total overall score, max 100 a day | higher |
+| Plain (jetish.com) | metres | higher |
+| Krillion | score, max 700 a day | higher |
+| Erstwhile | % return | higher |
+| MapTap | final score, max 1,000 a day | higher |
+| Perceptle | overall score, max 100 a day | higher |
 
 ## How it works
 
@@ -21,7 +21,8 @@ The bot watches the group chat through [Sendblue](https://docs.sendblue.com/api/
 - **Which day a score counts for:** the puzzle number sets the day (MapTap has none, so the date in its share is used, with the year taken as the nearest one). All seven games reset at midnight New York time. Today's and yesterday's puzzles count, older ones are skipped, and each person's first submission for a puzzle wins.
 - **Storage:** each group has its own JSON file (`scores-main.json`, `scores-test.json`). Files are written atomically, with daily backups kept for 14 days.
 - **Replies:** the bot replies only to commands. It stays silent on scores.
-- **Leaderboards:** each game has its own board. Ties share a place (🥇 🥇 🥉), places after 3rd use number emoji (4️⃣ 5️⃣ …), and multi-day boards show how many games each person played in brackets.
+- **Leaderboards:** each game has its own board. Ties share a place (🥇 🥇 🥉), and places after 3rd use number emoji (4️⃣ 5️⃣ …). Today's and yesterday's boards show each result as shared.
+- **Multi-day boards** (this week, last week, 30 days, all time, `7d`…) rank by **average per game** and show it with the number of days played: Wordle `3.4/6 · 5 played`, MapTap `912 · 6 played`. Missing a day doesn't sink you, but one or two great days and then stopping doesn't win either: to rank normally you must have played that game on **70% of the board's days so far**, rounded. That's 1 on Monday and Tuesday, 2 on Wednesday, 3 on Thursday, 4 on Friday and Saturday, and 5 on Sunday; 5 for last week or `7d`; 21 for 30 days. Days count from the board's start, or from the first day anyone posted that game if that's later (so all time needs 70% of the days since the game was added). Anyone under the gate keeps a numbered place but ranks below everyone who cleared it, and their row ends in ⏳. Within each group, equal averages share a place and more days played breaks the tie.
 
 ## Commands
 

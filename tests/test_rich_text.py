@@ -79,7 +79,8 @@ def test_utf16_ranges_preserve_emoji_cjk_accents_and_combining_names():
     for row in rows:
         assert reply.content.count(row.name) == 2
     segments = styled_segments(reply)
-    assert segments.count(("3/6", ["bold"])) == 10
+    assert segments.count(("3/6", ["bold"])) == 5
+    assert segments.count(("3.0/6", ["bold"])) == 5
     assert segments.count((" · 1 played", ["italic"])) == 5
     # Native formatting uses UTF-16 offsets even after non-BMP names.
     second_score = reply.content.index("3/6", reply.content.index("李"))
@@ -95,13 +96,14 @@ def test_ties_failed_guesses_limits_and_multi_period_layout():
     assert "1. Player 0 — 2/6\n1. Player 1 — 2/6\n3. Player 2 — X/6\n+ 1 more" in reply.content
     assert reply.content.startswith("━━ TODAY ━━\nTue Dec 15\n\n🟩 Wordle")
     assert "\n\n\n━━ THIS WEEK ━━\nDec 14–20\n\n🟩 Wordle" in reply.content
-    assert "3. Player 2 — 7/6 · 1 played" in reply.content
+    assert "3. Player 2 — 7.0/6 · 1 played" in reply.content
     assert "Player 3" not in reply.content
     assert not any(extra in reply.content for extra in ("DAILY WINS", "╭", "╰", "tied for first"))
     assert ("━━ TODAY ━━", ["bold"]) in styled_segments(reply)
     assert ("━━ THIS WEEK ━━", ["bold"]) in styled_segments(reply)
     assert ("1. Player 0 — ", ["bold"]) not in styled_segments(reply)
-    assert styled_segments(reply).count(("2/6", ["bold"])) == 4
+    assert styled_segments(reply).count(("2/6", ["bold"])) == 2
+    assert styled_segments(reply).count(("2.0/6", ["bold"])) == 2
     assert ("X/6", ["bold"]) not in styled_segments(reply)
 
 

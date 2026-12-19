@@ -86,14 +86,19 @@ def render_leaderboard(sections: list[LeaderboardSection]) -> LeaderboardReply:
                 text.add("\n")
                 text.add(f"{leaders} tied for first", "italic")
             for index, row in enumerate(rows[:section.limit]):
-                one = section.window.single_day and row.games == 1 and row.display
-                total = row.display if one else game.fmt_total(row.value, row.allowed)
+                if section.window.single_day:
+                    one = row.games == 1 and row.display
+                    total = row.display if one else game.fmt_total(row.value, row.allowed)
+                else:
+                    total = game.fmt_avg(row.value, row.allowed, row.games)
                 text.add("\n")
                 text.add(f"{places[index]}. {row.name} — ",
                          "bold" if places[index] == 1 and not combined else None)
                 text.add(total, "bold" if places[index] == 1 else None)
                 if not section.window.single_day:
                     text.add(f" · {row.games} played", "italic")
+                    if row.capped:
+                        text.add(" ⏳")
             if len(rows) > section.limit:
                 text.add("\n")
                 text.add(f"+ {len(rows) - section.limit} more", "italic")
@@ -115,6 +120,7 @@ HELP_SECTIONS: list[tuple[str, list[HelpLine], list[str]]] = [
     ], [
         "Add a game to any of these: /daily wordle",
         "Weeks run Mon–Sun. Days reset at midnight New York time.",
+        "Longer boards rank by average. ⏳ = played under 70% of the days so far, so ranked below the rest.",
         "Add --text for plain text without styles.",
     ]),
     ("Names", [
